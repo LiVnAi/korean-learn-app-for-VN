@@ -41,8 +41,34 @@ const FIREBASE_CONFIG = {
 };
 
 /* Example: const FIREBASE_CONFIG={apiKey:"...",authDomain:"xxx.firebaseapp.com",projectId:"xxx",appId:"..."}; */
-const S0={xp:0,streak:0,lastDay:'',lessons:0,correct:0,total:0,known:0,grammar:0};
-const loadStats=()=>{try{return {...S0,...JSON.parse(localStorage.getItem('hq_stats')||'{}')}}catch(e){return {...S0}}};
+
+const S0={
+  xp:0,
+  streak:0,
+  lastDay:'',
+  lessons:0,
+  correct:0,
+  total:0,
+  known:0,
+  grammar:0
+};
+
+// Mỗi tài khoản có một khóa lưu riêng
+let ACTIVE_UID = 'guest';
+
+const loadStats = (uid = ACTIVE_UID) => {
+  try {
+    return {
+      ...S0,
+      ...JSON.parse(
+        localStorage.getItem('hq_stats_' + uid) || '{}'
+      )
+    };
+  } catch(e) {
+    return {...S0};
+  }
+};
+
 const ICONS={
 Volume2:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
 Mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
@@ -138,9 +164,31 @@ const mk=(cur,arr)=>{const seen=new Set(cur.map(w=>w.ko));return [...cur,...arr.
 const BASE={1:mk([...CUR[1],...CUR[2]],DICT[0]),2:mk([...CUR[3],...CUR[4]],DICT[1]),3:mk([...CUR[5],...CUR[6]],DICT[2])};
 const LEVELS={1:BASE[1],2:BASE[2],3:BASE[3]};
 const E0=()=>({ed:{},hid:[],add:[],sent:[],badS:[],badN:[]});
-const loadEd=()=>{try{return {...E0(),...JSON.parse(localStorage.getItem('hq_edits')||'{}')}}catch(e){return E0()}};
-const saveEd=e=>{try{localStorage.setItem('hq_edits',JSON.stringify(e))}catch(x){}};
-let ED=loadEd();
+
+const loadEd = (uid = ACTIVE_UID) => {
+  try {
+    return {
+      ...E0(),
+      ...JSON.parse(
+        localStorage.getItem('hq_edits_' + uid) || '{}'
+      )
+    };
+  } catch(e) {
+    return E0();
+  }
+};
+
+const saveEd = (e, uid = ACTIVE_UID) => {
+  try {
+    localStorage.setItem(
+      'hq_edits_' + uid,
+      JSON.stringify(e)
+    );
+  } catch(x) {}
+};
+
+let ED = loadEd('guest');
+
 const rebuild=e=>{[1,2,3].forEach(l=>{const hid=new Set(e.hid);const a=BASE[l].filter(w=>!hid.has(w.ko)).map(w=>e.ed[w.ko]?{...w,...e.ed[w.ko],_o:w.ko}:w);LEVELS[l]=a.concat(e.add.filter(w=>w.lv===l))})};
 rebuild(ED);
 const LvPick=({lv,setLv})=><div className="flex gap-2 justify-center flex-wrap">{LVN.map(([n,e],k)=><button key={n} onClick={()=>setLv(k+1)} className={`px-4 py-2 rounded-full text-sm font-bold border-2 ${lv===k+1?"bg-indigo-600 text-white border-indigo-600":"border-slate-200 bg-white"}`}>{e} {n}</button>)}</div>;
