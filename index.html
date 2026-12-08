@@ -58,12 +58,15 @@ let ACTIVE_UID = 'guest';
 
 const loadStats = (uid = ACTIVE_UID) => {
   try {
-    return {
-      ...S0,
-      ...JSON.parse(
-        localStorage.getItem('hq_stats_' + uid) || '{}'
-      )
-    };
+    const key = 'hq_stats_' + uid;
+    let raw = localStorage.getItem(key);
+    // Dữ liệu cũ dùng chung chỉ được giữ lại cho chế độ khách,
+    // không tự động sao chép sang bất kỳ tài khoản đăng nhập nào.
+    if (raw === null && uid === 'guest') {
+      raw = localStorage.getItem('hq_stats');
+      if (raw !== null) localStorage.setItem(key, raw);
+    }
+    return {...S0, ...JSON.parse(raw || '{}')};
   } catch(e) {
     return {...S0};
   }
@@ -167,12 +170,14 @@ const E0=()=>({ed:{},hid:[],add:[],sent:[],badS:[],badN:[]});
 
 const loadEd = (uid = ACTIVE_UID) => {
   try {
-    return {
-      ...E0(),
-      ...JSON.parse(
-        localStorage.getItem('hq_edits_' + uid) || '{}'
-      )
-    };
+    const key = 'hq_edits_' + uid;
+    let raw = localStorage.getItem(key);
+    // Chỉ chuyển dữ liệu chỉnh sửa cũ sang hồ sơ khách.
+    if (raw === null && uid === 'guest') {
+      raw = localStorage.getItem('hq_edits');
+      if (raw !== null) localStorage.setItem(key, raw);
+    }
+    return {...E0(), ...JSON.parse(raw || '{}')};
   } catch(e) {
     return E0();
   }
@@ -269,6 +274,7 @@ function Dashboard({s,badges,go,ed,commit}){
  <div className="flex gap-3 flex-wrap"><Btn onClick={()=>go("vocab")}>Học từ mới <Icon n="ChevronRight" s={18}/></Btn><Btn v="g" onClick={()=>go("quiz")}>Làm bài kiểm tra</Btn></div><EditsPanel ed={ed} commit={commit}/></div>}
 
 function Vocab({award,commit}){
+ const lang=React.useContext(LangCtx);
  const [lv,setLv]=useState(0);const [mode,setMode]=useState('card');
  const [ses,setSes]=useState([]);const [i,setI]=useState(0);const [q,setQ]=useState('');const [pg,setPg]=useState(0);const [edit,setEdit]=useState(null);
  const newSes=l=>{const a=LEVELS[l];const rich=smp(a.filter(w=>w.ex),3);const rest=smp(a,14).filter(w=>!rich.includes(w)).slice(0,10-rich.length);setSes(shuffle([...rich,...rest]));setI(0)};
@@ -307,7 +313,7 @@ function Vocab({award,commit}){
    <div className="text-xs text-slate-500">{flt.length.toLocaleString()} từ • trang {pg+1}/{pages}</div>
    <div className="space-y-2">{flt.slice(pg*PS,pg*PS+PS).map(x=><div key={x.ko} className="bg-white rounded-2xl border border-indigo-50 p-3 flex items-center gap-3"><div className="flex-1 min-w-0"><div className="font-extrabold text-lg">{x.ko}{(x._o||x._add)&&<span title="Đã chỉnh sửa" className="text-xs"> ✏️</span>}{x.hanja&&<span className="text-slate-400 text-sm font-normal"> {x.hanja}</span>}</div><div className="text-sm text-slate-500">{x.vi}</div></div><button onClick={()=>setEdit(x)} aria-label="Sửa" className="shrink-0 bg-slate-100 text-slate-500 rounded-full p-2"><Icon n="Pencil" s={16}/></button><Speak t={x.ko}/></div>)}
     {flt.length===0&&<div className="text-center text-slate-400 py-6">Không tìm thấy từ nào.</div>}</div>
-   <div className="grid grid-cols-2 gap-3"><Btn v="o" d={pg===0} onClick={()=>setPg(pg-1)}>Trước</Btn><Btn d={pg>=pages-1} onClick={()=>setPg(pg+1)}>Sau</Btn></div></>}
+   <div className="grid grid-cols-2 gap-3"><Btn v="o" d={pg===0} onClick={()=>setPg(pg-1)}>Trước</Btn><Btn d={pg>=pages-1} onClick={()=>setPg(pg+1)}>{lang==='ko'?'다음':lang==='en'?'Next':'Sau'}</Btn></div></>}
  {edit!==null&&<WordEditor w={edit==="new"?null:edit} onSave={f=>onSave(edit==="new"?null:edit,f)} onDelete={()=>onDel(edit)} onReset={()=>onReset(edit)} onClose={()=>setEdit(null)}/>}
  </div>}
 
@@ -814,18 +820,108 @@ function App(){
  useEffect(()=>{const f=e=>setPr(e.detail);window.addEventListener('hq-practice',f);return()=>window.removeEventListener('hq-practice',f)},[]);
  useEffect(()=>{const e=document.getElementById('nav-'+tab);if(e&&e.scrollIntoView)e.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})},[tab]);
  const [lang,setLangS]=useState(LANG);const setLang=l=>{LANG=l;try{localStorage.setItem('hq_lang',l)}catch(e){}document.documentElement.lang=l;setLangS(l);applyLang()};
- const [user,setUser]=useState(null);const [acc,setAcc]=useState(false);const cloudReady=useRef(false);
+ const [user,setUser]=useState(null);const [acc,setAcc]=useState(false);
+ const cloudReady=useRef(false);
+ const dataUid=useRef('guest');
  useEffect(()=>{document.documentElement.lang=LANG;startI18n();applyLang()},[]);
  useEffect(()=>{applyLang()},[lang,tab]);
- useEffect(()=>{try{localStorage.setItem('hq_stats',JSON.stringify(s))}catch(e){}},[s]);
- useEffect(()=>{if(!FIREBASE_CONFIG)return;let off=()=>{};
-  initFirebase().then(fb=>{off=fb.auth().onAuthStateChanged(async u=>{
-   if(u&&u.providerData.length&&u.providerData[0].providerId==='password'&&!u.emailVerified){setUser(null);return}
-   if(!u){setUser(null);cloudReady.current=false;return}
+
+ // Lưu tiến độ vào đúng hồ sơ hiện đang được nạp, không dùng khóa chung.
+ useEffect(()=>{
+  try{localStorage.setItem('hq_stats_'+dataUid.current,JSON.stringify(s))}catch(e){}
+ },[s]);
+
+ useEffect(()=>{
+  if(!FIREBASE_CONFIG)return;
+  let off=()=>{};
+  let alive=true;
+  let authSeq=0;
+
+  const useGuestData=()=>{
+   cloudReady.current=false;
+   ACTIVE_UID='guest';
+   dataUid.current='guest';
+   setUser(null);
+   const guestStats=loadStats('guest');
+   const guestEd=loadEd('guest');
+   ED=guestEd;
+   rebuild(guestEd);
+   setS(guestStats);
+   setEd(guestEd);
+  };
+
+  const loadAccountData=async(u,fb,seq)=>{
+   cloudReady.current=false;
+   ACTIVE_UID=u.uid;
+   dataUid.current=u.uid;
    setUser({uid:u.uid,name:u.displayName||'',email:u.email||'',phone:u.phoneNumber||''});
-   try{const snap=await fb.firestore().collection('users').doc(u.uid).get();if(snap.exists){const d=snap.data();if(d.stats)setS({...S0,...d.stats});if(d.ed){const n={...E0(),...JSON.parse(d.ed)};ED=n;saveEd(n);rebuild(n);setEd(n)}}}catch(e){}
-   cloudReady.current=true})}).catch(()=>{});return()=>off()},[]);
- useEffect(()=>{if(!user||!cloudReady.current||!window.firebase)return;const t=setTimeout(()=>{try{firebase.firestore().collection('users').doc(user.uid).set({stats:s,ed:JSON.stringify(ed),lang,updated:Date.now()},{merge:true})}catch(e){}},1500);return()=>clearTimeout(t)},[s,ed,lang,user]);
+
+   // Khởi tạo từ dữ liệu riêng trên thiết bị của UID này.
+   let nextStats=loadStats(u.uid);
+   let nextEd=loadEd(u.uid);
+
+   // Firestore là bản đồng bộ chính; nếu có dữ liệu thì cập nhật bản local.
+   try{
+    const snap=await fb.firestore().collection('users').doc(u.uid).get();
+    if(snap.exists){
+     const d=snap.data()||{};
+     if(d.stats)nextStats={...S0,...d.stats};
+     if(d.ed){
+      const savedEd=typeof d.ed==='string'?JSON.parse(d.ed):d.ed;
+      nextEd={...E0(),...(savedEd||{})};
+     }
+     if(d.lang){LANG=d.lang;document.documentElement.lang=LANG;setLangS(LANG);applyLang()}
+    }
+   }catch(e){
+    console.warn('Không thể tải dữ liệu Firestore:',e);
+   }
+
+   if(!alive||seq!==authSeq)return;
+   // Ghi dữ liệu tải từ cloud về đúng kho local của UID.
+   try{localStorage.setItem('hq_stats_'+u.uid,JSON.stringify(nextStats))}catch(e){}
+   try{localStorage.setItem('hq_edits_'+u.uid,JSON.stringify(nextEd))}catch(e){}
+   ED=nextEd;
+   rebuild(nextEd);
+   setS(nextStats);
+   setEd(nextEd);
+   cloudReady.current=true;
+  };
+
+  initFirebase().then(fb=>{
+   if(!alive)return;
+   off=fb.auth().onAuthStateChanged(async u=>{
+    if(!alive)return;
+    const seq=++authSeq;
+    if(u&&u.providerData&&u.providerData.some(p=>p.providerId==='password')&&!u.emailVerified){
+     useGuestData();
+     return;
+    }
+    if(!u){
+     useGuestData();
+     return;
+    }
+    await loadAccountData(u,fb,seq);
+   });
+  }).catch(e=>console.error('Firebase khởi tạo thất bại:',e));
+
+  return()=>{alive=false;off()};
+ },[]);
+
+ // Chỉ đồng bộ khi dữ liệu của tài khoản đã tải xong.
+ useEffect(()=>{
+  if(!user||!cloudReady.current||!window.firebase)return;
+  const uid=user.uid;
+  const t=setTimeout(()=>{
+   if(!cloudReady.current||ACTIVE_UID!==uid)return;
+   firebase.firestore().collection('users').doc(uid).set({
+    stats:s,
+    ed:JSON.stringify(ed),
+    lang,
+    updated:Date.now()
+   },{merge:true}).catch(e=>console.error('Không thể lưu dữ liệu Firestore:',e));
+  },1200);
+  return()=>clearTimeout(t);
+ },[s,ed,lang,user]);
  const badges=BADGES.filter(b=>b.ok(s)).map(b=>b.id);
  const award=(xp,c,t,lesson,p={})=>{
   const n={...s,xp:s.xp+xp,correct:s.correct+c,total:s.total+t,lessons:s.lessons+(lesson?1:0),known:s.known+(p.known||0),grammar:s.grammar+(p.grammar||0)};
