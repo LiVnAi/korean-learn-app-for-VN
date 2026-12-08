@@ -30,7 +30,16 @@ body{background:#f5f3ff;font-family:'Segoe UI','Apple SD Gothic Neo','Malgun Got
 <script type="text/babel">
 const {useState,useEffect,useMemo,useRef}=React;
 /* Dán cấu hình Firebase của bạn vào đây để bật đăng nhập (xem file hướng dẫn). Để null = chế độ khách. */
-AIzaSyAyZU6RN04iOV3aGPahvnKXnhzghiS5gSQ
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCgX6MzVMzqW6N-tWgx1dG3WI1aI6hAAD8",
+  authDomain: "korean-learn-app-vn.firebaseapp.com",
+  projectId: "korean-learn-app-vn",
+  storageBucket: "korean-learn-app-vn.firebasestorage.app",
+  messagingSenderId: "670152392053",
+  appId: "1:670152392053:web:96b0019189d91b464c673c"
+};
+
 /* Example: const FIREBASE_CONFIG={apiKey:"...",authDomain:"xxx.firebaseapp.com",projectId:"xxx",appId:"..."}; */
 const S0={xp:0,streak:0,lastDay:'',lessons:0,correct:0,total:0,known:0,grammar:0};
 const loadStats=()=>{try{return {...S0,...JSON.parse(localStorage.getItem('hq_stats')||'{}')}}catch(e){return {...S0}}};
